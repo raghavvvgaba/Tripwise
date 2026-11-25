@@ -5,7 +5,7 @@ module.exports = {
   // App shell, downloaded on install so the app opens offline.
   // Only Ionicons is precached; the other bundled icon fonts are never used.
   globPatterns: [
-    "index.html",
+    "app.html",
     "_expo/static/**/*.{js,css}",
     "*.{png,ico,webmanifest}",
     "assets/node_modules/@expo/vector-icons/**/Ionicons.*.ttf",
@@ -15,8 +15,11 @@ module.exports = {
   // The JS bundle is ~3 MB, above Workbox's 2 MB default.
   maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
   swDest: "dist/sw.js",
-  // Every route (e.g. /groups/123) is rendered by the same index.html.
-  navigateFallback: "/index.html",
+  // Every app route (e.g. /groups/123) is rendered by the same app.html.
+  // build:web renames the app shell so the landing page can be index.html.
+  navigateFallback: "/app.html",
+  // Static pages served outside the app: the landing page at "/" and /privacy.
+  navigateFallbackDenylist: [/^\/$/, /^\/privacy/],
   // A new version waits until the user taps "Reload" in the update banner.
   skipWaiting: false,
   clientsClaim: true,

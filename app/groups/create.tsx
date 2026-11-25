@@ -77,7 +77,7 @@ export default function CreateGroupScreen() {
     setIsSaving(true);
     try {
       const group = await createGroup(name, currency);
-      router.dismissTo("/");
+      router.dismissTo("/home");
       router.push(`/groups/${group.id}`);
     } catch (error) {
       showError("Could not create group", error);

@@ -43,7 +43,7 @@ export default function TabsLayout() {
         }}
       >
         <Tabs.Screen
-          name="index"
+          name="home"
           options={{
             title: "Groups",
             tabBarIcon: ({ color, focused }) => (

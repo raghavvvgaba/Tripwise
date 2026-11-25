@@ -19,7 +19,9 @@ import { BrandIcon } from "@/components/brand-icon";
 import { GoogleIcon } from "@/components/google-icon";
 import { useClayTheme } from "@/constants/clay-theme";
 import { friendlyErrorMessage } from "@/lib/user-error";
+import { isInAppBrowser } from "@/lib/in-app-browser";
 import { isInviteCode, normalizeInviteCode } from "@/lib/group-invites";
+import { openPrivacyPolicy } from "@/lib/privacy";
 import { supabase } from "@/lib/supabase";
 import { useAuthStore } from "@/store/use-auth-store";
 import { usePendingInviteStore } from "@/store/use-pending-invite-store";
@@ -40,6 +42,9 @@ export default function SignInScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  // Google sign-in fails in in-app browsers, so email starts open there.
+  const [isInEmbeddedBrowser] = useState(isInAppBrowser);
+  const [isEmailFormVisible, setIsEmailFormVisible] = useState(isInEmbeddedBrowser);
 
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () => setIsKeyboardVisible(true));
@@ -56,7 +61,7 @@ export default function SignInScreen() {
   }, [inviteCode]);
 
   useEffect(() => {
-    if (session) router.replace("/");
+    if (session) router.replace("/home");
   }, [session]);
 
   useEffect(() => {
@@ -213,162 +218,43 @@ export default function SignInScreen() {
             ) : null}
           </View>
 
+          {isInEmbeddedBrowser ? (
+            <View
+              style={{ backgroundColor: clay.card, borderColor: clay.cardBorder }}
+              className="flex-row items-start gap-3 rounded-2xl border p-4"
+            >
+              <Ionicons name="open-outline" size={20} color={clay.textPrimary} />
+              <Text style={{ color: clay.textPrimary }} className="flex-1 text-xs font-semibold leading-5">
+                Google sign-in doesn&apos;t work inside this app&apos;s browser. Tap the ⋯ menu and choose
+                &quot;Open in browser&quot;, or sign in with email below.
+              </Text>
+            </View>
+          ) : null}
+
           {/* ── Auth Card ── */}
           <View
             style={{ backgroundColor: clay.card, borderColor: clay.cardBorder }}
             className="gap-4 rounded-3xl border p-5 shadow-sm"
           >
-            {/* Segmented Auth Toggle */}
-            <View
-              style={{ backgroundColor: clay.squircle, borderColor: clay.cardBorder }}
-              className="flex-row rounded-2xl border p-1"
-            >
-              <Pressable
-                onPress={() => {
-                  setIsCreatingAccount(false);
-                  setIsPasswordVisible(false);
-                  setMessage("");
-                }}
-                style={
-                  !isCreatingAccount
-                    ? { backgroundColor: clay.card, borderColor: clay.cardBorder }
-                    : undefined
-                }
-                className={`h-10 flex-1 items-center justify-center rounded-xl ${!isCreatingAccount ? "border shadow-sm" : "border border-transparent shadow-none"}`}
-              >
-                <Text
-                  style={{ color: !isCreatingAccount ? clay.textPrimary : clay.textMuted }}
-                  className="text-xs font-black"
-                >
-                  Sign In
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => {
-                  setIsCreatingAccount(true);
-                  setIsPasswordVisible(false);
-                  setMessage("");
-                }}
-                style={
-                  isCreatingAccount
-                    ? { backgroundColor: clay.card, borderColor: clay.cardBorder }
-                    : undefined
-                }
-                className={`h-10 flex-1 items-center justify-center rounded-xl ${isCreatingAccount ? "border shadow-sm" : "border border-transparent shadow-none"}`}
-              >
-                <Text
-                  style={{ color: isCreatingAccount ? clay.textPrimary : clay.textMuted }}
-                  className="text-xs font-black"
-                >
-                  Register
-                </Text>
-              </Pressable>
-            </View>
-
-            {isCreatingAccount ? (
-              <View className="gap-1.5">
-                <Text style={{ color: clay.textMuted }} className="text-xs font-bold uppercase tracking-wider">
-                  Full Name
-                </Text>
-                <TextInput
-                  style={{
-                    backgroundColor: clay.squircle,
-                    borderColor: clay.cardBorder,
-                    color: clay.textPrimary,
-                  }}
-                  className="h-14 rounded-2xl border px-4 text-base font-bold"
-                  autoCapitalize="words"
-                  autoComplete="name"
-                  placeholder="e.g. Alex River"
-                  placeholderTextColor={clay.textMuted}
-                  value={name}
-                  onChangeText={setName}
-                  editable={!isSubmitting && !isGoogleSubmitting}
-                />
-              </View>
-            ) : null}
-
-            <View className="gap-1.5">
-              <Text style={{ color: clay.textMuted }} className="text-xs font-bold uppercase tracking-wider">
-                Email Address
-              </Text>
-              <TextInput
-                style={{
-                  backgroundColor: clay.squircle,
-                  borderColor: clay.cardBorder,
-                  color: clay.textPrimary,
-                }}
-                className="h-14 rounded-2xl border px-4 text-base font-bold"
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                placeholder="you@example.com"
-                placeholderTextColor={clay.textMuted}
-                value={email}
-                onChangeText={setEmail}
-                editable={!isSubmitting && !isGoogleSubmitting}
-              />
-            </View>
-
-            <View className="gap-1.5">
-              <Text style={{ color: clay.textMuted }} className="text-xs font-bold uppercase tracking-wider">
-                Password
-              </Text>
-              <View className="relative">
-                <TextInput
-                  style={{
-                    backgroundColor: clay.squircle,
-                    borderColor: clay.cardBorder,
-                    color: clay.textPrimary,
-                  }}
-                  className="h-14 rounded-2xl border pl-4 pr-14 text-base font-bold"
-                  autoCapitalize="none"
-                  autoComplete={isCreatingAccount ? "new-password" : "current-password"}
-                  secureTextEntry={!isPasswordVisible}
-                  autoCorrect={false}
-                  placeholder="••••••••"
-                  placeholderTextColor={clay.textMuted}
-                  // Let Android retain its native reveal span instead of rewriting text on each keystroke.
-                  defaultValue={Platform.OS === "android" ? "" : undefined}
-                  value={Platform.OS === "android" ? undefined : password}
-                  onChangeText={setPassword}
-                  editable={!isSubmitting && !isGoogleSubmitting}
-                  onSubmitEditing={submit}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={isPasswordVisible ? "Hide password" : "Show password"}
-                  onPress={() => setIsPasswordVisible((visible) => !visible)}
-                  className="absolute right-1 top-1 h-12 w-12 items-center justify-center rounded-xl active:opacity-60"
-                >
-                  <Ionicons
-                    name={isPasswordVisible ? "eye-off-outline" : "eye-outline"}
-                    size={22}
-                    color={clay.textMuted}
-                  />
-                </Pressable>
-              </View>
-            </View>
-
-            {message ? (
-              <Text selectable style={{ color: clay.errorText }} className="px-1 text-xs font-semibold">
-                {message}
-              </Text>
-            ) : null}
-
             <Pressable
               accessibilityRole="button"
-              disabled={!email.trim() || !password || (isCreatingAccount && !name.trim()) || isSubmitting || isGoogleSubmitting}
-              onPress={() => void submit()}
-              className="mt-1 h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-[#F5D298] px-5 shadow-sm active:opacity-75 disabled:opacity-40"
+              disabled={isSubmitting || isGoogleSubmitting}
+              onPress={() => void continueWithGoogle()}
+              style={{
+                backgroundColor: clay.squircle,
+                borderColor: clay.cardBorder,
+              }}
+              className="h-14 flex-row items-center justify-center gap-3 rounded-2xl border px-5 shadow-sm active:opacity-75 disabled:opacity-50"
             >
-              {isSubmitting ? (
-                <ActivityIndicator color={clay.heroText} />
+              {isGoogleSubmitting ? (
+                <ActivityIndicator color={clay.textPrimary} />
               ) : (
-                <Text style={{ color: clay.heroText }} className="text-base font-extrabold">
-                  {isCreatingAccount ? "Create Account" : "Sign In"}
-                </Text>
+                <>
+                  <GoogleIcon size={20} />
+                  <Text style={{ color: clay.textPrimary }} className="text-base font-extrabold">
+                    Continue with Google
+                  </Text>
+                </>
               )}
             </Pressable>
 
@@ -380,27 +266,190 @@ export default function SignInScreen() {
               <View style={{ backgroundColor: clay.cardBorder }} className="h-px flex-1" />
             </View>
 
-            <Pressable
-              accessibilityRole="button"
-              disabled={isSubmitting || isGoogleSubmitting}
-              onPress={() => void continueWithGoogle()}
-              style={{
-                backgroundColor: clay.squircle,
-                borderColor: clay.cardBorder,
-              }}
-              className="h-14 flex-row items-center justify-center gap-3 rounded-2xl border px-5 active:opacity-75 disabled:opacity-50"
-            >
-              {isGoogleSubmitting ? (
-                <ActivityIndicator color={clay.textPrimary} />
-              ) : (
-                <>
-                  <GoogleIcon size={20} />
-                  <Text style={{ color: clay.textPrimary }} className="text-base font-bold">
-                    Continue with Google
+            {!isEmailFormVisible ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={isGoogleSubmitting}
+                onPress={() => {
+                  setIsEmailFormVisible(true);
+                  setMessage("");
+                }}
+                className="h-12 flex-row items-center justify-center gap-2 rounded-2xl active:opacity-60 disabled:opacity-50"
+              >
+                <Ionicons name="mail-outline" size={18} color={clay.textMuted} />
+                <Text style={{ color: clay.textMuted }} className="text-sm font-bold">
+                  Continue with email
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                {/* Segmented Auth Toggle */}
+                <View
+                  style={{ backgroundColor: clay.squircle, borderColor: clay.cardBorder }}
+                  className="flex-row rounded-2xl border p-1"
+                >
+                  <Pressable
+                    onPress={() => {
+                      setIsCreatingAccount(false);
+                      setIsPasswordVisible(false);
+                      setMessage("");
+                    }}
+                    style={
+                      !isCreatingAccount
+                        ? { backgroundColor: clay.card, borderColor: clay.cardBorder }
+                        : undefined
+                    }
+                    className={`h-10 flex-1 items-center justify-center rounded-xl ${!isCreatingAccount ? "border shadow-sm" : "border border-transparent shadow-none"}`}
+                  >
+                    <Text
+                      style={{ color: !isCreatingAccount ? clay.textPrimary : clay.textMuted }}
+                      className="text-xs font-black"
+                    >
+                      Sign In
+                    </Text>
+                  </Pressable>
+    
+                  <Pressable
+                    onPress={() => {
+                      setIsCreatingAccount(true);
+                      setIsPasswordVisible(false);
+                      setMessage("");
+                    }}
+                    style={
+                      isCreatingAccount
+                        ? { backgroundColor: clay.card, borderColor: clay.cardBorder }
+                        : undefined
+                    }
+                    className={`h-10 flex-1 items-center justify-center rounded-xl ${isCreatingAccount ? "border shadow-sm" : "border border-transparent shadow-none"}`}
+                  >
+                    <Text
+                      style={{ color: isCreatingAccount ? clay.textPrimary : clay.textMuted }}
+                      className="text-xs font-black"
+                    >
+                      Register
+                    </Text>
+                  </Pressable>
+                </View>
+    
+                {isCreatingAccount ? (
+                  <View className="gap-1.5">
+                    <Text style={{ color: clay.textMuted }} className="text-xs font-bold uppercase tracking-wider">
+                      Full Name
+                    </Text>
+                    <TextInput
+                      style={{
+                        backgroundColor: clay.squircle,
+                        borderColor: clay.cardBorder,
+                        color: clay.textPrimary,
+                      }}
+                      className="h-14 rounded-2xl border px-4 text-base font-bold"
+                      autoCapitalize="words"
+                      autoComplete="name"
+                      placeholder="e.g. Alex River"
+                      placeholderTextColor={clay.textMuted}
+                      value={name}
+                      onChangeText={setName}
+                      editable={!isSubmitting && !isGoogleSubmitting}
+                    />
+                  </View>
+                ) : null}
+    
+                <View className="gap-1.5">
+                  <Text style={{ color: clay.textMuted }} className="text-xs font-bold uppercase tracking-wider">
+                    Email Address
                   </Text>
-                </>
-              )}
-            </Pressable>
+                  <TextInput
+                    style={{
+                      backgroundColor: clay.squircle,
+                      borderColor: clay.cardBorder,
+                      color: clay.textPrimary,
+                    }}
+                    className="h-14 rounded-2xl border px-4 text-base font-bold"
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    placeholder="you@example.com"
+                    placeholderTextColor={clay.textMuted}
+                    value={email}
+                    onChangeText={setEmail}
+                    editable={!isSubmitting && !isGoogleSubmitting}
+                  />
+                </View>
+    
+                <View className="gap-1.5">
+                  <Text style={{ color: clay.textMuted }} className="text-xs font-bold uppercase tracking-wider">
+                    Password
+                  </Text>
+                  <View className="relative">
+                    <TextInput
+                      style={{
+                        backgroundColor: clay.squircle,
+                        borderColor: clay.cardBorder,
+                        color: clay.textPrimary,
+                      }}
+                      className="h-14 rounded-2xl border pl-4 pr-14 text-base font-bold"
+                      autoCapitalize="none"
+                      autoComplete={isCreatingAccount ? "new-password" : "current-password"}
+                      secureTextEntry={!isPasswordVisible}
+                      autoCorrect={false}
+                      placeholder="••••••••"
+                      placeholderTextColor={clay.textMuted}
+                      // Let Android retain its native reveal span instead of rewriting text on each keystroke.
+                      defaultValue={Platform.OS === "android" ? "" : undefined}
+                      value={Platform.OS === "android" ? undefined : password}
+                      onChangeText={setPassword}
+                      editable={!isSubmitting && !isGoogleSubmitting}
+                      onSubmitEditing={submit}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={isPasswordVisible ? "Hide password" : "Show password"}
+                      onPress={() => setIsPasswordVisible((visible) => !visible)}
+                      className="absolute right-1 top-1 h-12 w-12 items-center justify-center rounded-xl active:opacity-60"
+                    >
+                      <Ionicons
+                        name={isPasswordVisible ? "eye-off-outline" : "eye-outline"}
+                        size={22}
+                        color={clay.textMuted}
+                      />
+                    </Pressable>
+                  </View>
+                </View>
+    
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!email.trim() || !password || (isCreatingAccount && !name.trim()) || isSubmitting || isGoogleSubmitting}
+                  onPress={() => void submit()}
+                  className="mt-1 h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-[#F5D298] px-5 shadow-sm active:opacity-75 disabled:opacity-40"
+                >
+                  {isSubmitting ? (
+                    <ActivityIndicator color={clay.heroText} />
+                  ) : (
+                    <Text style={{ color: clay.heroText }} className="text-base font-extrabold">
+                      {isCreatingAccount ? "Create Account" : "Sign In"}
+                    </Text>
+                  )}
+                </Pressable>
+              </>
+            )}
+
+            {message ? (
+              <Text selectable style={{ color: clay.errorText }} className="px-1 text-xs font-semibold">
+                {message}
+              </Text>
+            ) : null}
+
+            <Text style={{ color: clay.textMuted }} className="mt-2 text-center text-xs">
+              By continuing, you agree to our{" "}
+              <Text
+                accessibilityRole="link"
+                onPress={openPrivacyPolicy}
+                style={{ color: clay.textPrimary }}
+                className="font-bold underline"
+              >
+                Privacy Policy
+              </Text>
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

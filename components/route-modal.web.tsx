@@ -15,7 +15,7 @@ export function RouteModal({ title, children }: { title: string; children: (dism
     setIsClosing(true);
     timeout.current = setTimeout(() => {
       if (router.canGoBack()) router.back();
-      else router.replace("/");
+      else router.replace("/home");
     }, EXIT_DURATION_MS);
   }, []);
 

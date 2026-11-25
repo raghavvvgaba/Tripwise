@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { UpdateBanner } from "@/components/update-banner";
 import { useClayTheme } from "@/constants/clay-theme";
+import { openPrivacyPolicy } from "@/lib/privacy";
 import { unregisterPushTokens } from "@/lib/push-notifications";
 import { supabase } from "@/lib/supabase";
 import { useAuthStore } from "@/store/use-auth-store";
@@ -182,6 +183,17 @@ export default function AccountScreen() {
               <Text className="account-settings__muted text-xs font-bold">{deletedGroupCount}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={clay.textMuted} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            onPress={openPrivacyPolicy}
+            className="account-settings__row"
+          >
+            <View className="account-settings__icon">
+              <Ionicons name="shield-checkmark-outline" size={19} color={clay.isDark ? "#F5D298" : "#9A6B1C"} />
+            </View>
+            <Text className="account-settings__row-label">Privacy policy</Text>
+            <Ionicons name="open-outline" size={18} color={clay.textMuted} />
           </Pressable>
         </View>
 

@@ -9,7 +9,7 @@ import { useThemeColors } from "@/constants/theme";
 import { BrandIcon } from "@/components/brand-icon";
 
 const navigation = [
-  { href: "/" as const, label: "Groups", icon: "people-outline" as const, activeIcon: "people" as const },
+  { href: "/home" as const, label: "Groups", icon: "people-outline" as const, activeIcon: "people" as const },
   { href: "/activity" as const, label: "Activity", icon: "pulse-outline" as const, activeIcon: "pulse" as const },
   { href: "/account" as const, label: "Account", icon: "person-outline" as const, activeIcon: "person" as const },
 ];
@@ -39,7 +39,7 @@ export function WebAppShell({ children }: { children: ReactNode }) {
   return (
     <View className="web-app-shell min-h-0 bg-canvas lg:flex-row">
       <View className="hidden w-64 border-r border-line bg-surface px-5 py-7 lg:flex">
-        <Link href="/" asChild>
+        <Link href="/home" asChild>
           <Pressable accessibilityLabel="Tripwise home" className="mb-12 self-start rounded-xl">
             <Brand />
           </Pressable>

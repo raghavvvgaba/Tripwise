@@ -3,7 +3,17 @@
   "framework": null,
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "redirects": [
+    {
+      "source": "/download/tripwise.apk",
+      "destination": "https://github.com/raghavvvgaba/Tripwise/releases/latest/download/tripwise.apk",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/(.*)", "destination": "/app.html" }
+  ],
   "headers": [
     {
       "source": "/(_expo/static|assets)/(.*)",

@@ -2,6 +2,18 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // Signed-in visitors (including installed PWAs that still open "/") go straight to the app.
+    // The web app keeps its Supabase session in localStorage as "sb-<project>-auth-token".
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        if (/^sb-.+-auth-token$/.test(localStorage.key(i) || "")) {
+          location.replace("/home");
+          break;
+        }
+      }
+    } catch (e) {}
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tripwise — Split trips, not friendships</title>
   <meta name="description" content="Track shared expenses on trips with your friends. No mess, no drama. Settle up easily." />
@@ -11,8 +23,9 @@
   <meta property="og:description" content="Split trips, not friendships." />
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#078455" />
-  <link rel="icon" href="../assets/tripwise-icon.png" type="image/png" />
-  <link rel="apple-touch-icon" href="../assets/tripwise-icon.png" />
+  <link rel="icon" href="/tripwise-icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/tripwise-apple-touch-icon.png" />
+  <link rel="manifest" href="/tripwise.webmanifest" />
 
   <style>
     /* ─────────────────────────────────────────────
@@ -478,8 +491,8 @@
     <div class="container">
       <div class="nav-inner">
         <a href="/" class="nav-brand">
-          <img class="icon-light" src="../assets/tripwise-icon-light.png" alt="Tripwise icon" />
-          <img class="icon-dark"  src="../assets/tripwise-icon-dark.png"  alt="Tripwise icon" />
+          <img class="icon-light" src="/tripwise-icon-192.png" alt="Tripwise icon" />
+          <img class="icon-dark"  src="/tripwise-icon-dark-192.png"  alt="Tripwise icon" />
           <span class="nav-brand-name">tripwise</span>
         </a>
         <div class="nav-actions">
@@ -823,8 +836,8 @@
     <div class="container">
       <div class="footer-inner">
         <div class="footer-brand">
-          <img class="icon-light" src="../assets/tripwise-icon-light.png" alt="Tripwise icon" />
-          <img class="icon-dark"  src="../assets/tripwise-icon-dark.png"  alt="Tripwise icon" />
+          <img class="icon-light" src="/tripwise-icon-192.png" alt="Tripwise icon" />
+          <img class="icon-dark"  src="/tripwise-icon-dark-192.png"  alt="Tripwise icon" />
           <span class="footer-brand-name">tripwise</span>
         </div>
         <p class="footer-copy">
@@ -833,7 +846,7 @@
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
             <path d="m11.645 20.91-.007-.003-.022-.012a15.247 15.247 0 0 1-.383-.218 25.18 25.18 0 0 1-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0 1 12 5.052 5.5 5.5 0 0 1 16.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 0 1-4.244 3.17 15.247 15.247 0 0 1-.383.219l-.022.012-.007.004-.003.001a.752.752 0 0 1-.704 0l-.003-.001Z" />
           </svg>
-          for travelers · © 2025 Tripwise
+          for travelers · © 2026 Tripwise · <a href="/privacy">Privacy</a>
         </p>
       </div>
     </div>

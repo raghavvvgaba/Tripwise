@@ -77,7 +77,7 @@ export default function GroupSettingsScreen() {
     setIsDeleting(true);
     try {
       await deleteGroup(group.id);
-      router.dismissTo("/");
+      router.dismissTo("/home");
     } catch (cause) {
       showError("Could not delete group", cause);
     } finally {
