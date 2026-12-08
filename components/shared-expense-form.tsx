@@ -24,7 +24,7 @@ import { friendlyErrorMessage } from "@/lib/user-error";
 import { type GroupMember } from "@/lib/group-invites";
 import { useGroupMembers, useGroupExpense } from "@/hooks/use-group-data";
 import { useGroupDataActions } from "@/hooks/use-group-data-actions";
-import type { SharedExpense } from "@/types/shared-expense";
+import type { SharedExpense, SharedExpensePayer } from "@/types/shared-expense";
 import type { SharedGroup } from "@/types/shared-group";
 import { formatMoney, getCurrencySymbol, parseMoneyToMinor } from "@/utils/money";
 
@@ -86,7 +86,15 @@ function LoadedExpenseForm({ group, currentUserId, expenseId, onClose, headerPan
   const [existingExpense] = useState(initialExpense);
   const [description, setDescription] = useState(initialExpense?.description ?? "");
   const [amount, setAmount] = useState(initialExpense ? String(initialExpense.amountMinor / 100) : "");
-  const [paidById, setPaidById] = useState(initialExpense?.paidById ?? currentUserId);
+  const [payerMode, setPayerMode] = useState<"single" | "multiple">(
+    initialExpense && initialExpense.payers.length > 1 ? "multiple" : "single"
+  );
+  const [paidById, setPaidById] = useState(initialExpense?.payers[0]?.userId ?? currentUserId);
+  const [payerAmounts, setPayerAmounts] = useState<Record<string, string>>(
+    Object.fromEntries(initialExpense && initialExpense.payers.length > 1
+      ? initialExpense.payers.map((payer) => [payer.userId, String(payer.amountMinor / 100)])
+      : [])
+  );
   const [payerOpen, setPayerOpen] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const animValue = useRef(new Animated.Value(0)).current;
@@ -129,13 +137,33 @@ function LoadedExpenseForm({ group, currentUserId, expenseId, onClose, headerPan
   const exactMinor = selectedMembers.map((member) => parseMoneyToMinor(exactAmounts[member.userId] ?? ""));
   const exactTotalMinor = exactMinor.reduce<number>((total, value) => total + (value ?? 0), 0);
   const exactValid = exactMinor.every((value) => value !== null) && exactTotalMinor === amountMinor;
+
+  // Multiple payers: blank or zero means "did not pay"; amounts must add up to the total.
+  const payerEntries = members
+    .map((member) => ({ userId: member.userId, amountMinor: parseMoneyToMinor(payerAmounts[member.userId] ?? "") }))
+    .filter((entry) => (payerAmounts[entry.userId] ?? "").trim() !== "");
+  const multiPayers: SharedExpensePayer[] = payerEntries.flatMap((entry) =>
+    entry.amountMinor ? [{ userId: entry.userId, amountMinor: entry.amountMinor }] : []
+  );
+  const multiTotalMinor = multiPayers.reduce((total, payer) => total + payer.amountMinor, 0);
+  const multiValid =
+    amountMinor !== null &&
+    multiPayers.length > 0 &&
+    payerEntries.every((entry) => entry.amountMinor !== null) &&
+    multiTotalMinor === amountMinor;
+  const payers: SharedExpensePayer[] =
+    payerMode === "multiple" ? multiPayers : amountMinor ? [{ userId: paidById, amountMinor }] : [];
+  const payersValid = payerMode === "multiple"
+    ? multiValid
+    : members.some((member) => member.userId === paidById);
+
   const isValid =
     description.trim().length > 0 &&
     description.trim().length <= 120 &&
     amountMinor !== null &&
     amountMinor > 0 &&
     selectedMembers.length > 0 &&
-    Boolean(members?.some((member) => member.userId === paidById)) &&
+    payersValid &&
     note.length <= 2000 &&
     (!expenseId || existingExpense !== null) &&
     (splitMode === "equal" || exactValid);
@@ -144,6 +172,14 @@ function LoadedExpenseForm({ group, currentUserId, expenseId, onClose, headerPan
 
   function toggleParticipant(userId: string) {
     setParticipantIds((ids) => (ids.includes(userId) ? ids.filter((id) => id !== userId) : [...ids, userId]));
+  }
+
+  function choosePayerMode(mode: "single" | "multiple") {
+    // Start the split with the current payer covering the whole bill.
+    if (mode === "multiple" && Object.values(payerAmounts).every((value) => !value.trim()) && amountMinor) {
+      setPayerAmounts({ [paidById]: String(amountMinor / 100) });
+    }
+    setPayerMode(mode);
   }
 
   function openPayerModal() {
@@ -192,7 +228,7 @@ function LoadedExpenseForm({ group, currentUserId, expenseId, onClose, headerPan
         groupId: group.id,
         description: description.trim(),
         amountMinor,
-        paidById,
+        payers,
         memberIds: selectedMembers.map((member) => member.userId),
         splitMode,
         exactAmountsMinor: splitMode === "exact" ? exactMinor.map((value) => value ?? 0) : null,
@@ -341,146 +377,252 @@ function LoadedExpenseForm({ group, currentUserId, expenseId, onClose, headerPan
               <Text style={{ color: clay.textMuted }} className="px-1 text-xs font-bold uppercase tracking-wider">
                 Paid by
               </Text>
-              {members ? (
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Paid by ${paidById === currentUserId ? "you" : members.find((m) => m.userId === paidById)?.name ?? "member"}`}
-                    accessibilityState={{ expanded: payerOpen }}
-                    onPress={openPayerModal}
-                    style={{ backgroundColor: clay.card, borderColor: clay.cardBorder }}
-                    className="h-14 flex-row items-center justify-between rounded-3xl border px-4 shadow-sm active:opacity-80"
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  payerMode === "multiple"
+                    ? `Paid by ${multiPayers.length} people`
+                    : `Paid by ${paidById === currentUserId ? "you" : members.find((m) => m.userId === paidById)?.name ?? "member"}`
+                }
+                accessibilityState={{ expanded: payerOpen }}
+                onPress={openPayerModal}
+                style={{ backgroundColor: clay.card, borderColor: clay.cardBorder }}
+                className="h-14 flex-row items-center justify-between rounded-3xl border px-4 shadow-sm active:opacity-80"
+              >
+                <View className="flex-1 flex-row items-center gap-3">
+                  <View
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      borderWidth: 2,
+                      borderColor: payerMode === "multiple"
+                        ? clay.cardBorder
+                        : AVATAR_RING_COLORS[memberIndexFor(paidById) % AVATAR_RING_COLORS.length],
+                      backgroundColor: clay.avatarBg,
+                    }}
+                    className="items-center justify-center"
                   >
-                    <View className="flex-row items-center gap-3">
-                      <View
-                        style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 17,
-                          borderWidth: 2,
-                          borderColor: AVATAR_RING_COLORS[memberIndexFor(paidById) % AVATAR_RING_COLORS.length],
-                          backgroundColor: clay.avatarBg,
-                        }}
-                        className="items-center justify-center"
-                      >
-                        <Text style={{ color: clay.textPrimary }} className="text-xs font-black">
-                          {((members.find((m) => m.userId === paidById)?.name ?? "?").trim()[0] || "?").toUpperCase()}
-                        </Text>
-                      </View>
-                      <Text style={{ color: clay.textPrimary }} className="text-base font-bold">
-                        {paidById === currentUserId ? "You" : members.find((m) => m.userId === paidById)?.name}
+                    {payerMode === "multiple" ? (
+                      <Ionicons name="people" size={16} color={clay.textPrimary} />
+                    ) : (
+                      <Text style={{ color: clay.textPrimary }} className="text-xs font-black">
+                        {((members.find((m) => m.userId === paidById)?.name ?? "?").trim()[0] || "?").toUpperCase()}
                       </Text>
-                    </View>
-                    <Ionicons name={payerOpen ? "chevron-up" : "chevron-down"} size={18} color={clay.textMuted} />
-                  </Pressable>
+                    )}
+                  </View>
+                  <View className="flex-1">
+                    <Text style={{ color: clay.textPrimary }} className="text-base font-bold" numberOfLines={1}>
+                      {payerMode === "multiple"
+                        ? `${multiPayers.length} ${multiPayers.length === 1 ? "person" : "people"}`
+                        : paidById === currentUserId ? "You" : members.find((m) => m.userId === paidById)?.name}
+                    </Text>
+                    {payerMode === "multiple" && !multiValid ? (
+                      <Text style={{ color: clay.errorText }} className="text-xs font-semibold">
+                        Paid amounts don&apos;t add up yet
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+                <Ionicons name={payerOpen ? "chevron-up" : "chevron-down"} size={18} color={clay.textMuted} />
+              </Pressable>
 
-                  <Modal
-                    transparent
-                    visible={modalVisible}
-                    animationType="none"
-                    onRequestClose={() => closePayerModal()}
+              <Modal
+                transparent
+                visible={modalVisible}
+                animationType="none"
+                onRequestClose={() => closePayerModal()}
+              >
+                <KeyboardAvoidingView
+                  behavior={Platform.OS === "ios" ? "padding" : undefined}
+                  className="flex-1 justify-end"
+                >
+                  <Animated.View
+                    style={{ opacity: backdropOpacity }}
+                    className="absolute inset-0 bg-black/40"
                   >
-                    <View className="flex-1 justify-end">
-                      <Animated.View
-                        style={{ opacity: backdropOpacity }}
-                        className="absolute inset-0 bg-black/40"
-                      >
+                    <Pressable
+                      accessibilityLabel="Close member options"
+                      onPress={() => closePayerModal()}
+                      className="flex-1"
+                    />
+                  </Animated.View>
+                  <Animated.View
+                    style={{
+                      transform: [{ translateY: sheetTranslateY }],
+                      backgroundColor: clay.card,
+                      borderColor: clay.cardBorder,
+                      paddingBottom: Math.max(insets.bottom, 24) + 8,
+                    }}
+                    className="rounded-t-3xl border-t px-5 pt-5"
+                  >
+                    <View className="w-full max-w-2xl self-center gap-4">
+                      <View className="flex-row items-center justify-between">
+                        <Text style={{ color: clay.textPrimary }} className="text-lg font-bold">
+                          Paid by
+                        </Text>
                         <Pressable
+                          accessibilityRole="button"
                           accessibilityLabel="Close member options"
                           onPress={() => closePayerModal()}
-                          className="flex-1"
-                        />
-                      </Animated.View>
-                      <Animated.View
-                        style={{
-                          transform: [{ translateY: sheetTranslateY }],
-                          backgroundColor: clay.card,
-                          borderColor: clay.cardBorder,
-                          paddingBottom: Math.max(insets.bottom, 24) + 8,
-                        }}
-                        className="rounded-t-3xl border-t px-5 pt-5"
-                      >
-                        <View className="w-full max-w-2xl self-center gap-4">
-                          <View className="flex-row items-center justify-between">
-                            <Text style={{ color: clay.textPrimary }} className="text-lg font-bold">
-                              Paid by
-                            </Text>
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel="Close member options"
-                              onPress={() => closePayerModal()}
-                              className="h-10 w-10 items-center justify-center rounded-full active:opacity-75"
-                            >
-                              <Ionicons name="close" size={22} color={clay.textMuted} />
-                            </Pressable>
-                          </View>
+                          className="h-10 w-10 items-center justify-center rounded-full active:opacity-75"
+                        >
+                          <Ionicons name="close" size={22} color={clay.textMuted} />
+                        </Pressable>
+                      </View>
 
-                          <View
-                            style={{ borderColor: clay.cardBorder }}
-                            className="overflow-hidden rounded-xl border"
-                          >
-                            <ScrollView
-                              nestedScrollEnabled
-                              showsVerticalScrollIndicator={members.length > 5}
-                              style={{ maxHeight: 360 }}
+                      {/* One person / Multiple people toggle */}
+                      <View
+                        style={{ backgroundColor: clay.squircle, borderColor: clay.cardBorder }}
+                        className="flex-row rounded-2xl border p-1"
+                      >
+                        {(["single", "multiple"] as const).map((mode) => {
+                          const isSelected = payerMode === mode;
+                          return (
+                            <Pressable
+                              key={mode}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isSelected }}
+                              onPress={() => choosePayerMode(mode)}
+                              style={isSelected ? { backgroundColor: clay.card, borderColor: clay.cardBorder } : undefined}
+                              className={`h-10 flex-1 items-center justify-center rounded-xl ${isSelected ? "border shadow-sm" : "shadow-none"}`}
                             >
-                              {members.map((member, index) => {
-                                const isSelected = paidById === member.userId;
-                                const mRing = AVATAR_RING_COLORS[memberIndexFor(member.userId) % AVATAR_RING_COLORS.length];
-                                return (
-                                  <View key={member.userId}>
-                                    <Pressable
-                                      accessibilityRole="radio"
-                                      accessibilityLabel={`${member.name}${member.userId === currentUserId ? " (you)" : ""}`}
-                                      accessibilityState={{ selected: isSelected }}
-                                      onPress={() => {
-                                        setPaidById(member.userId);
-                                        closePayerModal();
-                                      }}
-                                      style={isSelected ? { backgroundColor: clay.squircle } : undefined}
-                                      className="min-h-14 flex-row items-center justify-between gap-3 px-4 active:opacity-75"
-                                    >
-                                      <View className="flex-row items-center gap-3">
-                                        <View
-                                          style={{
-                                            width: 32,
-                                            height: 32,
-                                            borderRadius: 16,
-                                            borderWidth: 2,
-                                            borderColor: mRing,
-                                            backgroundColor: clay.avatarBg,
-                                          }}
-                                          className="items-center justify-center"
-                                        >
-                                          <Text style={{ color: clay.textPrimary }} className="text-xs font-black">
-                                            {(member.name.trim()[0] || "?").toUpperCase()}
-                                          </Text>
-                                        </View>
-                                        <Text style={{ color: clay.textPrimary }} className="text-sm font-bold">
-                                          {member.name}
-                                          {member.userId === currentUserId ? " (you)" : ""}
-                                        </Text>
-                                      </View>
-                                      {isSelected ? (
-                                        <Ionicons name="checkmark" size={20} color="#F5D298" />
-                                      ) : null}
-                                    </Pressable>
-                                    {index < members.length - 1 ? (
-                                      <View style={{ backgroundColor: clay.cardBorder }} className="h-px w-full" />
+                              <Text
+                                style={{ color: isSelected ? clay.textPrimary : clay.textMuted }}
+                                className="text-xs font-extrabold"
+                              >
+                                {mode === "single" ? "One person" : "Multiple people"}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+
+                      <View
+                        style={{ borderColor: clay.cardBorder }}
+                        className="overflow-hidden rounded-xl border"
+                      >
+                        <ScrollView
+                          nestedScrollEnabled
+                          keyboardShouldPersistTaps="handled"
+                          showsVerticalScrollIndicator={members.length > 5}
+                          style={{ maxHeight: 360 }}
+                        >
+                          {members.map((member, index) => {
+                            const isSelected = payerMode === "single" && paidById === member.userId;
+                            const mRing = AVATAR_RING_COLORS[memberIndexFor(member.userId) % AVATAR_RING_COLORS.length];
+                            const avatarAndName = (
+                              <View className="flex-1 flex-row items-center gap-3">
+                                <View
+                                  style={{
+                                    width: 32,
+                                    height: 32,
+                                    borderRadius: 16,
+                                    borderWidth: 2,
+                                    borderColor: mRing,
+                                    backgroundColor: clay.avatarBg,
+                                  }}
+                                  className="items-center justify-center"
+                                >
+                                  <Text style={{ color: clay.textPrimary }} className="text-xs font-black">
+                                    {(member.name.trim()[0] || "?").toUpperCase()}
+                                  </Text>
+                                </View>
+                                <Text style={{ color: clay.textPrimary }} className="flex-1 text-sm font-bold" numberOfLines={1}>
+                                  {member.name}
+                                  {member.userId === currentUserId ? " (you)" : ""}
+                                </Text>
+                              </View>
+                            );
+                            return (
+                              <View key={member.userId}>
+                                {payerMode === "single" ? (
+                                  <Pressable
+                                    accessibilityRole="radio"
+                                    accessibilityLabel={`${member.name}${member.userId === currentUserId ? " (you)" : ""}`}
+                                    accessibilityState={{ selected: isSelected }}
+                                    onPress={() => {
+                                      setPaidById(member.userId);
+                                      closePayerModal();
+                                    }}
+                                    style={isSelected ? { backgroundColor: clay.squircle } : undefined}
+                                    className="min-h-14 flex-row items-center justify-between gap-3 px-4 active:opacity-75"
+                                  >
+                                    {avatarAndName}
+                                    {isSelected ? (
+                                      <Ionicons name="checkmark" size={20} color="#F5D298" />
                                     ) : null}
+                                  </Pressable>
+                                ) : (
+                                  <View className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-2">
+                                    {avatarAndName}
+                                    <View
+                                      style={{ backgroundColor: clay.squircle, borderColor: clay.cardBorder }}
+                                      className="w-28 flex-row items-center rounded-xl border px-2.5"
+                                    >
+                                      <Text style={{ color: clay.textMuted }} className="text-xs font-bold">
+                                        {getCurrencySymbol(group.currency)}
+                                      </Text>
+                                      <TextInput
+                                        accessibilityLabel={`Amount paid by ${member.name}`}
+                                        style={{ color: clay.textPrimary }}
+                                        className="flex-1 py-1.5 text-right text-sm font-bold"
+                                        keyboardType="decimal-pad"
+                                        placeholder="0"
+                                        placeholderTextColor={clay.textMuted}
+                                        value={payerAmounts[member.userId] ?? ""}
+                                        onChangeText={(value) =>
+                                          setPayerAmounts((current) => ({ ...current, [member.userId]: value }))
+                                        }
+                                      />
+                                    </View>
                                   </View>
-                                );
-                              })}
-                            </ScrollView>
+                                )}
+                                {index < members.length - 1 ? (
+                                  <View style={{ backgroundColor: clay.cardBorder }} className="h-px w-full" />
+                                ) : null}
+                              </View>
+                            );
+                          })}
+                        </ScrollView>
+                      </View>
+
+                      {payerMode === "multiple" ? (
+                        <>
+                          <View
+                            style={{ backgroundColor: multiValid ? clay.badgePositiveBg : clay.badgeNegativeBg }}
+                            className="rounded-2xl px-4 py-2.5"
+                          >
+                            <Text
+                              style={{ color: multiValid ? clay.badgePositiveText : clay.badgeNegativeText }}
+                              className="text-xs font-bold"
+                            >
+                              {amountMinor === null
+                                ? "Enter the expense amount first"
+                                : !payerEntries.every((entry) => entry.amountMinor !== null)
+                                  ? "Use up to two decimal places"
+                                  : multiValid
+                                    ? `${formatMoney(multiTotalMinor / 100, group.currency)} of ${formatMoney(amountMinor / 100, group.currency)} · adds up`
+                                    : `${formatMoney(Math.abs(amountMinor - multiTotalMinor) / 100, group.currency)} ${
+                                        amountMinor >= multiTotalMinor ? "left to assign" : "over the total"
+                                      }`}
+                            </Text>
                           </View>
-                        </View>
-                      </Animated.View>
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => closePayerModal()}
+                            className="h-12 items-center justify-center rounded-2xl bg-[#F5D298] active:opacity-75"
+                          >
+                            <Text style={{ color: clay.heroText }} className="text-base font-extrabold">
+                              Done
+                            </Text>
+                          </Pressable>
+                        </>
+                      ) : null}
                     </View>
-                  </Modal>
-                </>
-              ) : (
-                <ActivityIndicator color="#F5D298" className="self-start py-2" />
-              )}
+                  </Animated.View>
+                </KeyboardAvoidingView>
+              </Modal>
             </View>
           </AnimatedReanimated.View>
 

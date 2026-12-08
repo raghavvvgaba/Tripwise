@@ -107,16 +107,13 @@ function userExpenseContext(
   currency?: import("@/types/models").CurrencyCode,
 ): { label: string; isPositive: boolean } | null {
   if (!currentUserId) return null;
-  const userShare = expense.shares.find((s) => s.userId === currentUserId);
-  if (!userShare) return null;
+  const paidMinor = expense.payers.find((p) => p.userId === currentUserId)?.amountMinor ?? 0;
+  const shareMinor = expense.shares.find((s) => s.userId === currentUserId)?.amountMinor ?? 0;
+  const netMinor = paidMinor - shareMinor;
 
-  if (expense.paidById === currentUserId) {
-    const lentMinor = expense.amountMinor - userShare.amountMinor;
-    if (lentMinor === 0) return null;
-    return { label: `You lent ${formatMoney(lentMinor / 100, currency)}`, isPositive: true };
-  }
-  if (userShare.amountMinor === 0) return null;
-  return { label: `You owe ${formatMoney(userShare.amountMinor / 100, currency)}`, isPositive: false };
+  if (netMinor > 0) return { label: `You lent ${formatMoney(netMinor / 100, currency)}`, isPositive: true };
+  if (netMinor < 0) return { label: `You owe ${formatMoney(-netMinor / 100, currency)}`, isPositive: false };
+  return null;
 }
 
 /** Tactile clay empty state */
@@ -819,7 +816,12 @@ function ExpensesTab({
         <View className="gap-3">
           {expenses.map((expense) => {
             const context = userExpenseContext(expense, currentUserId, group.currency);
-            const payerName = members?.find((m) => m.userId === expense.paidById)?.name ?? "A member";
+            const mainPayer = expense.payers.reduce<SharedExpense["payers"][number] | undefined>(
+              (main, payer) => (!main || payer.amountMinor > main.amountMinor ? payer : main), undefined);
+            const mainPayerName = members?.find((m) => m.userId === mainPayer?.userId)?.name ?? "A member";
+            const payerName = expense.payers.length > 1
+              ? `${mainPayerName} + ${expense.payers.length - 1} other${expense.payers.length > 2 ? "s" : ""}`
+              : mainPayerName;
 
             return (
               <Pressable

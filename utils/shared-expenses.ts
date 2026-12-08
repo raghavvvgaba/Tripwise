@@ -20,8 +20,10 @@ export function getSharedMemberBalances(
   ]));
 
   for (const expense of expenses) {
-    const payer = amounts.get(expense.paidById);
-    if (payer) payer.paidMinor += expense.amountMinor;
+    for (const expensePayer of expense.payers) {
+      const payer = amounts.get(expensePayer.userId);
+      if (payer) payer.paidMinor += expensePayer.amountMinor;
+    }
 
     for (const share of expense.shares) {
       const participant = amounts.get(share.userId);

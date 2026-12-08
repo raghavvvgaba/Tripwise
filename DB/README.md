@@ -20,6 +20,7 @@ For a fresh Supabase database, run these files in order in the SQL Editor:
 16. `15_payment_reminders.sql`
 17. `16_keep_alive_ping.sql`
 18. `17_push_tokens_service_role.sql`
+19. `18_multiple_payers.sql`
 
 Each file is intended to run once. Future schema changes should get a new numbered file; do not edit an earlier file after it has been applied to a database.
 
@@ -68,3 +69,5 @@ The `supabase/functions/send-payment-reminder` function is deployed separately f
 ## Local payment regression checks
 
 With PostgreSQL binaries (`initdb`, `pg_ctl`, `psql`) installed, run `python3 DB/tests/payment_safety.py`. It creates and removes an isolated temporary database, uses local Auth/Storage stubs, applies all numbered migrations, and checks payment permissions, duplicate/concurrent requests, deletion, reminders (tokens, cooldown, settlement amounts, private visibility), Activity, and date/balance validation. It does not connect to Supabase.
+
+Run `18_multiple_payers.sql` after `17_push_tokens_service_role.sql`, before an app build with multiple payers. It adds `expense_payers` (one row per person who paid, amounts adding up to the expense total), backfills every existing expense with its single payer, and adds `create_group_expense_v2` / `update_group_expense_v2`, which take payer IDs and amounts. `expenses.paid_by` is kept and set to the main payer (largest amount) so older builds still show a payer. The old create and update RPCs keep working by saving a single payer through the new functions; the old update RPC refuses to edit an expense with several payers. Payment recording and reminders now compute balances from `expense_payers`. Older builds still compute balances from `paid_by`, so they show wrong balances for multi-payer expenses until they update.
